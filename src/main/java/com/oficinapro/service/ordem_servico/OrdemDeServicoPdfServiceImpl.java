@@ -397,12 +397,13 @@ public class OrdemDeServicoPdfServiceImpl implements OrdemDeServicoPdfService {
     conteudo.addElement(obs);
 
     List<ItemOsPeca> pecas = itemOsPecaRepository.findByOrdemDeServicoIdOrderByIdAsc(os.getId());
-    conteudo.addElement(subtitulo("Peças"));
     if (pecas.isEmpty()) {
+      conteudo.addElement(subtitulo("Peças"));
       conteudo.addElement(new Paragraph("Nenhuma peça registrada.", F_TEXTO));
     } else {
       PdfPTable t =
           tabela(
+              "Peças",
               new float[] {46f, 16f, 19f, 19f},
               "Peça",
               "Quantidade",
@@ -421,11 +422,11 @@ public class OrdemDeServicoPdfServiceImpl implements OrdemDeServicoPdfService {
     }
 
     List<MaoObra> maoObras = maoObraRepository.findByOrdemDeServicoIdOrderByIdAsc(os.getId());
-    conteudo.addElement(subtitulo("Mão de obra"));
     if (maoObras.isEmpty()) {
+      conteudo.addElement(subtitulo("Mão de obra"));
       conteudo.addElement(new Paragraph("Nenhum item de mão de obra registrado.", F_TEXTO));
     } else {
-      PdfPTable t = tabela(new float[] {81f, 19f}, "Descrição", "Valor");
+      PdfPTable t = tabela("Mão de obra", new float[] {81f, 19f}, "Descrição", "Valor");
       int idx = 0;
       for (MaoObra m : maoObras) {
         boolean z = idx++ % 2 == 1;
@@ -592,6 +593,9 @@ public class OrdemDeServicoPdfServiceImpl implements OrdemDeServicoPdfService {
     secao.setWidthPercentage(100);
     secao.setSpacingBefore(4.5f * MM);
     secao.setKeepTogether(false);
+    // Sem isto o OpenPDF empurra a linha de conteúdo inteira para a página seguinte quando ela não
+    // cabe, deixando só a barra de título no fim da página e o resto dela em branco.
+    secao.setSplitLate(false);
 
     PdfPCell header = new PdfPCell(new Phrase(titulo, pagamento ? F_SECAO_PAGAMENTO : F_SECAO));
     header.setBackgroundColor(pagamento ? COR_PRIMARIA : COR_FUNDO);
@@ -684,12 +688,31 @@ public class OrdemDeServicoPdfServiceImpl implements OrdemDeServicoPdfService {
   }
 
   private PdfPTable tabela(float[] larguras, String... titulos) {
+    return tabela(null, larguras, titulos);
+  }
+
+  /**
+   * Tabela com cabeçalho de colunas. Com {@code subtitulo}, o título vira a primeira linha do
+   * cabeçalho da própria tabela: o OpenPDF nunca separa o cabeçalho da primeira linha de dados,
+   * então o título não fica sozinho no fim da página (e se repete nas páginas seguintes, com as
+   * colunas).
+   */
+  private PdfPTable tabela(String subtitulo, float[] larguras, String... titulos) {
     PdfPTable tabela = new PdfPTable(titulos.length);
     tabela.setWidthPercentage(100);
     try {
       tabela.setWidths(larguras);
     } catch (DocumentException e) {
       throw new IllegalStateException(e);
+    }
+    if (subtitulo != null) {
+      PdfPCell t = new PdfPCell(new Phrase(subtitulo, F_SUBTITULO));
+      t.setColspan(titulos.length);
+      t.setBorder(Rectangle.NO_BORDER);
+      t.setPaddingLeft(0f);
+      t.setPaddingTop(3.5f * MM);
+      t.setPaddingBottom(1.5f * MM);
+      tabela.addCell(t);
     }
     for (int i = 0; i < titulos.length; i++) {
       PdfPCell c = new PdfPCell(new Phrase(titulos[i], F_TH));
@@ -702,7 +725,7 @@ public class OrdemDeServicoPdfServiceImpl implements OrdemDeServicoPdfService {
       c.setHorizontalAlignment(i == 0 ? Element.ALIGN_LEFT : Element.ALIGN_RIGHT);
       tabela.addCell(c);
     }
-    tabela.setHeaderRows(1);
+    tabela.setHeaderRows(subtitulo != null ? 2 : 1);
     return tabela;
   }
 
